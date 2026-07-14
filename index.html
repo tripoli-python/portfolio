@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
-  html, body { width:100%; height:100%; overflow:hidden; background:#a0a5b1; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#0c111a; }
   #app { position:fixed; inset:0; }
   canvas { display:block; touch-action:none; }
   .css2d { position:fixed; inset:0; pointer-events:none; z-index:2; }
@@ -19,7 +19,7 @@
   .label .s { font-size:10px; letter-spacing:.16em; opacity:.68; margin-top:4px; text-transform:uppercase; }
   .label .lnk { font-size:10px; letter-spacing:.2em; margin-top:9px; color:#c7ecff; opacity:0; transition:opacity .3s; }
   .label.open .lnk { opacity:.92; }
-  .loader { position:fixed; inset:0; z-index:9; display:flex; align-items:center; justify-content:center; background:#a0a5b1; font-family:'IBM Plex Mono', monospace; color:#fff; font-size:14px; letter-spacing:.34em; transition:opacity .6s; }
+  .loader { position:fixed; inset:0; z-index:9; display:flex; align-items:center; justify-content:center; background:#0c111a; font-family:'IBM Plex Mono', monospace; color:#cfe0f2; font-size:14px; letter-spacing:.34em; transition:opacity .6s; }
 </style>
 </head>
 <body>
@@ -76,7 +76,7 @@
     const c = document.createElement('canvas'); c.width = 16; c.height = 256;
     const ctx = c.getContext('2d');
     const g = ctx.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0, '#868c9c'); g.addColorStop(0.55, '#a0a5b1'); g.addColorStop(1, '#b0b5bf');
+    g.addColorStop(0, '#080b11'); g.addColorStop(0.5, '#0e141d'); g.addColorStop(1, '#151d29');
     ctx.fillStyle = g; ctx.fillRect(0, 0, 16, 256);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   }
@@ -94,7 +94,7 @@
 
   const scene = new THREE.Scene();
   scene.background = bgTexture();
-  scene.fog = new THREE.Fog(0xa0a5b1, 12, 28);
+  scene.fog = new THREE.Fog(0x0e141d, 12, 30);
 
   const camera = new THREE.PerspectiveCamera(40, W()/H(), 0.1, 100);
   camera.position.set(0, 0.7, 9.2);
@@ -109,23 +109,23 @@
   key.position.set(4, 6, 5); scene.add(key);
   const rim = new THREE.DirectionalLight(0xbcd6ff, 1.5);
   rim.position.set(-6, 2, -4); scene.add(rim);
-  scene.add(new THREE.HemisphereLight(0xe4eef8, 0x676e7c, 0.7));
+  scene.add(new THREE.HemisphereLight(0x9ab6da, 0x0a0e14, 0.22));
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(90, 90),
-    new THREE.MeshStandardMaterial({ color:0x969ca8, roughness:0.9, metalness:0 })
+    new THREE.MeshStandardMaterial({ color:0x090d13, roughness:0.6, metalness:0 })
   );
   ground.rotation.x = -Math.PI/2; ground.position.y = -1.9; scene.add(ground);
 
   const iceMat = new THREE.MeshPhysicalMaterial({
-    color:0xeef5fb, metalness:0, roughness:0.05, transmission:0.94, thickness:0.7,
-    ior:1.31, clearcoat:1, clearcoatRoughness:0.06, envMapIntensity:1.9,
-    transparent:true, attenuationColor:0xd6ecff, attenuationDistance:5.0,
+    color:0x1f2a3a, metalness:0, roughness:0.06, transmission:0.6, thickness:1.4,
+    ior:1.34, clearcoat:1, clearcoatRoughness:0.08, envMapIntensity:1.0,
+    transparent:true, attenuationColor:0x0a1624, attenuationDistance:0.7,
   });
   iceMat.onBeforeCompile = (shader) => {
     shader.uniforms.uRimColor = { value: new THREE.Color(0xbdecff) };
     shader.uniforms.uRimPower = { value: 3.0 };
-    shader.uniforms.uRimStrength = { value: 0.85 };
+    shader.uniforms.uRimStrength = { value: 0.6 };
     shader.fragmentShader = 'uniform vec3 uRimColor;\nuniform float uRimPower;\nuniform float uRimStrength;\n' + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',
@@ -192,7 +192,7 @@
   composer.addPass(new RenderPass(scene, camera));
   const bokeh = new BokehPass(scene, camera, { focus:10.5, aperture:0.0008, maxblur:0.006 });
   composer.addPass(bokeh);
-  const bloom = new UnrealBloomPass(new THREE.Vector2(Math.round(W()/2), Math.round(H()/2)), 0.32, 0.4, 0.9);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(Math.round(W()/2), Math.round(H()/2)), 0.4, 0.45, 0.3);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
