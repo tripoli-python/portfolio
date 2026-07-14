@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Capsule Portfolio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#a0a5b1; }
+  #app { position:fixed; inset:0; }
+  canvas { display:block; touch-action:none; }
+  .css2d { position:fixed; inset:0; pointer-events:none; z-index:2; }
+  .label { font-family:'IBM Plex Mono', ui-monospace, monospace; color:#f2f9ff; white-space:nowrap; transition:opacity .3s; opacity:0; text-align:center; text-shadow:0 2px 14px rgba(10,25,40,.75); }
+  .label .num { font-size:11px; letter-spacing:.34em; opacity:.6; }
+  .label .t { font-family:'Manrope', sans-serif; font-size:18px; letter-spacing:.04em; font-weight:700; margin-top:3px; }
+  .label .s { font-size:10px; letter-spacing:.16em; opacity:.68; margin-top:4px; text-transform:uppercase; }
+  .label .lnk { font-size:10px; letter-spacing:.2em; margin-top:9px; color:#c7ecff; opacity:0; transition:opacity .3s; }
+  .label.open .lnk { opacity:.92; }
+  .loader { position:fixed; inset:0; z-index:9; display:flex; align-items:center; justify-content:center; background:#a0a5b1; font-family:'IBM Plex Mono', monospace; color:#fff; font-size:14px; letter-spacing:.34em; transition:opacity .6s; }
+</style>
+</head>
+<body>
+  <div id="loader" class="loader">— — —  З А Г Р У З К А  — — —</div>
+  <div id="app"></div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.165.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.165.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <script type="module">
+  import * as THREE from 'three';
+  import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+  import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+  import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+  import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+  import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+  import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+  import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+  import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+  const GH_USER = 'tripoli-python';
+  const PROJECTS = [
+    { num:'01', title:'ДОМИК',    tag:'3d · архитектура',   core:0x9bdcff, repo:'domik-portfolio' },
+    { num:'02', title:'РЕМОНТ',   tag:'лендинг · интерьер', core:0x8effd0, repo:'apartment-renovation-landing' },
+    { num:'03', title:'ПЕРИМЕТР', tag:'антифрод · saas',    core:0xb7c4ff, repo:'perimetr-landing' },
+  ];
+  PROJECTS.forEach(p => p.url = `https://${GH_USER}.github.io/${p.repo}/`);
+
+  const app = document.getElementById('app');
+  const W = () => window.innerWidth, H = () => window.innerHeight;
+  const lerp = (a,b,t) => a+(b-a)*t;
+  const smooth = t => { t = Math.min(Math.max(t,0),1); return t*t*(3-2*t); };
+
+  const renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(W(), H());
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  app.appendChild(renderer.domElement);
+
+  const labelRenderer = new CSS2DRenderer();
+  labelRenderer.setSize(W(), H());
+  labelRenderer.domElement.className = 'css2d';
+  app.appendChild(labelRenderer.domElement);
+
+  function bgTexture() {
+    const c = document.createElement('canvas'); c.width = 16; c.height = 256;
+    const ctx = c.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, '#868c9c'); g.addColorStop(0.55, '#a0a5b1'); g.addColorStop(1, '#b0b5bf');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 16, 256);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
+
+  function frostTexture() {
+    const s = 128, c = document.createElement('canvas'); c.width = c.height = s;
+    const ctx = c.getContext('2d'), img = ctx.createImageData(s, s);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = 205 + Math.random() * 50;
+      img.data[i] = img.data[i+1] = img.data[i+2] = v; img.data[i+3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); return t;
+  }
+
+  const scene = new THREE.Scene();
+  scene.background = bgTexture();
+  scene.fog = new THREE.Fog(0xa0a5b1, 12, 28);
+
+  const camera = new THREE.PerspectiveCamera(40, W()/H(), 0.1, 100);
+  camera.position.set(0, 0.7, 9.2);
+  let baseZ = 9.2;
+  function fit() { baseZ = 9.2 * Math.max(1, 1.5 / camera.aspect); }
+  fit();
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+  const key = new THREE.DirectionalLight(0xffffff, 2.2);
+  key.position.set(4, 6, 5); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xbcd6ff, 1.5);
+  rim.position.set(-6, 2, -4); scene.add(rim);
+  scene.add(new THREE.HemisphereLight(0xe4eef8, 0x676e7c, 0.7));
+
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(90, 90),
+    new THREE.MeshStandardMaterial({ color:0x969ca8, roughness:0.9, metalness:0 })
+  );
+  ground.rotation.x = -Math.PI/2; ground.position.y = -1.9; scene.add(ground);
+
+  const iceMat = new THREE.MeshPhysicalMaterial({
+    color:0xeef5fb, metalness:0, roughness:0.05, transmission:0.94, thickness:0.7,
+    ior:1.31, clearcoat:1, clearcoatRoughness:0.06, envMapIntensity:1.9,
+    transparent:true, attenuationColor:0xd6ecff, attenuationDistance:5.0,
+  });
+  iceMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uRimColor = { value: new THREE.Color(0xbdecff) };
+    shader.uniforms.uRimPower = { value: 3.0 };
+    shader.uniforms.uRimStrength = { value: 0.85 };
+    shader.fragmentShader = 'uniform vec3 uRimColor;\nuniform float uRimPower;\nuniform float uRimStrength;\n' + shader.fragmentShader;
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n float _rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), uRimPower);\n totalEmissiveRadiance += uRimColor * _rim * uRimStrength;'
+    );
+  };
+
+  const brickGeo = new RoundedBoxGeometry(0.82, 0.82, 0.82, 4, 0.12);
+  const spread = 3.0;
+  const capsules = [];
+  const proxies = [];
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2(-3, -3);
+  let pinned = -1;
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  PROJECTS.forEach((p, i) => {
+    const group = new THREE.Group();
+    group.position.x = (i - (PROJECTS.length-1)/2) * spread;
+    scene.add(group);
+
+    const bricks = [];
+    const off = 0.44;
+    for (let sx=-1; sx<=1; sx+=2)
+    for (let sy=-1; sy<=1; sy+=2)
+    for (let sz=-1; sz<=1; sz+=2) {
+      const m = new THREE.Mesh(brickGeo, iceMat);
+      const rest = new THREE.Vector3(sx*off, sy*off, sz*off);
+      const exploded = rest.clone().normalize().multiplyScalar(1.4).add(new THREE.Vector3(0, 0.1, 0.3));
+      m.position.copy(rest);
+      m.userData = {
+        rest, exploded,
+        spin: new THREE.Vector3((Math.random()-0.5)*1.0, (Math.random()-0.5)*1.0, (Math.random()-0.5)*1.0),
+      };
+      group.add(m); bricks.push(m);
+    }
+
+    const coreMat = new THREE.MeshStandardMaterial({
+      color:p.core, emissive:p.core, emissiveIntensity:1.8, roughness:0.3, metalness:0,
+      transparent:true, opacity:0,
+    });
+    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 1), coreMat);
+    group.add(core);
+    const coreLight = new THREE.PointLight(p.core, 0, 7, 2);
+    core.add(coreLight);
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'label';
+    titleEl.innerHTML = `<div class="num">${p.num} /</div><div class="t">${p.title}</div><div class="s">${p.tag}</div><div class="lnk">смотреть кейс →</div>`;
+    const titleObj = new CSS2DObject(titleEl);
+    titleObj.position.set(0, 1.75, 0); group.add(titleObj);
+
+    const proxy = new THREE.Mesh(
+      new THREE.BoxGeometry(2, 2, 2),
+      new THREE.MeshBasicMaterial({ transparent:true, opacity:0, depthWrite:false })
+    );
+    proxy.position.copy(group.position); proxy.userData.index = i;
+    scene.add(proxy); proxies.push(proxy);
+
+    capsules.push({ group, bricks, core, coreLight, titleEl, hover:0 });
+  });
+
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bokeh = new BokehPass(scene, camera, { focus:10.5, aperture:0.0008, maxblur:0.006 });
+  composer.addPass(bokeh);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(Math.round(W()/2), Math.round(H()/2)), 0.32, 0.4, 0.9);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+
+  let hovered = -1;
+  const setPointer = e => { pointer.x = (e.clientX / W()) * 2 - 1; pointer.y = -(e.clientY / H()) * 2 + 1; };
+  const pickIndex = () => { raycaster.setFromCamera(pointer, camera); const h = raycaster.intersectObjects(proxies, false); return h.length ? h[0].object.userData.index : -1; };
+  window.addEventListener('pointermove', setPointer);
+  window.addEventListener('pointerleave', () => pointer.set(-3, -3));
+  let downIdx = -1, downX = 0, downY = 0;
+  window.addEventListener('pointerdown', e => { setPointer(e); downIdx = pickIndex(); downX = e.clientX; downY = e.clientY; });
+  window.addEventListener('pointerup', e => {
+    const moved = Math.hypot(e.clientX - downX, e.clientY - downY) > 8;
+    setPointer(e);
+    const idx = pickIndex();
+    if (moved || idx < 0 || idx !== downIdx) return;
+    if ((idx === hovered || idx === pinned) && PROJECTS[idx].url) window.open(PROJECTS[idx].url, '_blank', 'noopener');
+    else pinned = idx;
+  });
+  window.addEventListener('resize', () => {
+    camera.aspect = W()/H(); camera.updateProjectionMatrix(); fit();
+    renderer.setSize(W(), H()); composer.setSize(W(), H()); bloom.setSize(Math.round(W()/2), Math.round(H()/2)); labelRenderer.setSize(W(), H());
+  });
+
+  const clock = new THREE.Clock();
+
+  function frame() {
+    const t = clock.getElapsedTime();
+    raycaster.setFromCamera(pointer, camera);
+    const hit = raycaster.intersectObjects(proxies, false);
+    hovered = hit.length ? hit[0].object.userData.index : -1;
+    renderer.domElement.style.cursor = (hovered >= 0) ? 'pointer' : 'default';
+
+    capsules.forEach((c, i) => {
+      const active = (i === hovered || i === pinned) ? 1 : 0;
+      const rate = reduceMotion ? 0.5 : (active ? 0.045 : 0.09);
+      c.hover = lerp(c.hover, active, rate);
+      const e = smooth(c.hover);
+      c.bricks.forEach(b => {
+        b.position.lerpVectors(b.userData.rest, b.userData.exploded, e);
+        b.rotation.set(b.userData.spin.x*e, b.userData.spin.y*e, b.userData.spin.z*e);
+      });
+      c.core.material.opacity = e;
+      c.core.material.emissiveIntensity = 1.0 + e*1.8;
+      c.core.scale.setScalar(0.2 + e*1.05);
+      if (!reduceMotion) c.core.rotation.set(t*0.3, t*0.6, 0);
+      c.coreLight.intensity = e*7;
+      c.group.position.y = reduceMotion ? 0 : Math.sin(t*0.8 + i*1.7) * 0.06;
+      c.group.rotation.y = lerp(c.group.rotation.y, e*0.45, 0.1);
+      c.titleEl.style.opacity = 0.34 + smooth((c.hover - 0.35) / 0.65) * 0.66;
+      c.titleEl.classList.toggle('open', c.hover > 0.6);
+    });
+
+    const px = (!reduceMotion && pointer.x > -2.5) ? pointer.x : 0;
+    const py = (!reduceMotion && pointer.y > -2.5) ? pointer.y : 0;
+    camera.position.x = lerp(camera.position.x, px * 0.9, 0.05);
+    camera.position.y = lerp(camera.position.y, 0.7 + py * 0.4, 0.05);
+    camera.position.z = lerp(camera.position.z, baseZ, 0.06);
+    camera.lookAt(0, 0.15, 0);
+    bokeh.uniforms['focus'].value = camera.position.z;
+
+    composer.render();
+    labelRenderer.render(scene, camera);
+  }
+  renderer.setAnimationLoop(frame);
+
+  const loaderEl = document.getElementById('loader');
+  setTimeout(() => { loaderEl.style.opacity = '0'; setTimeout(() => loaderEl.remove(), 700); }, 500);
+  </script>
+</body>
+</html>
